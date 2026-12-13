@@ -11,6 +11,9 @@ interface CropData {
 }
 
 const DEFAULT_CROP: CropData = { x: 0, y: 0, width: 100, height: 100 };
+const BANNER_ID = "vencord-sidebar-media-banner-box";
+const STYLE_ID = "vencord-sidebar-media-banner-style";
+const TARGET_ASPECT = 500 / 300; // 500x300 (5:3 aspect ratio)
 
 function isValidMediaUrl(url: string): boolean {
     const trimmed = url.trim();
@@ -42,18 +45,18 @@ const linkBtnStyle: React.CSSProperties = {
 const settings = definePluginSettings({
     mediaUrl: {
         type: OptionType.STRING,
-        description: "Paste a direct link to a GIF or picture (.gif, .png, .jpg, .webp) to open the 2:1 crop window",
+        description: "Paste a direct link to a GIF or picture (.gif, .png, .jpg, .webp) to open the 500x300 crop window",
         default: "",
         onChange: (newUrl: string) => {
             if (newUrl && isValidMediaUrl(newUrl)) {
                 openCropModal(newUrl.trim());
             }
-            updateBannerStyle();
+            syncBannerElement();
         },
     },
     recropButton: {
         type: OptionType.COMPONENT,
-        description: "Adjust the 2:1 framing of your current GIF or picture",
+        description: "Adjust the 500x300 framing of your current GIF or picture",
         component: () => {
             const { mediaUrl } = settings.use(["mediaUrl"]);
             const valid = Boolean(mediaUrl && isValidMediaUrl(mediaUrl));
@@ -61,7 +64,7 @@ const settings = definePluginSettings({
             return (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
                     <span style={{ fontSize: "14px", color: "var(--text-muted, #949ba4)" }}>
-                        {valid ? "Re-open the 2:1 crop window for your current media." : "Paste a valid GIF or picture URL above first."}
+                        {valid ? "Re-open the 500x300 crop window for your current media." : "Paste a valid GIF or picture URL above first."}
                     </span>
                     <button
                         type="button"
@@ -83,13 +86,11 @@ const settings = definePluginSettings({
     },
     cropJson: {
         type: OptionType.STRING,
-        description: "Saved 2:1 crop coordinates (auto-updated by the crop window)",
+        description: "Saved 500x300 crop coordinates (auto-updated by the crop window)",
         default: JSON.stringify(DEFAULT_CROP),
-        onChange: updateBannerStyle,
+        onChange: syncBannerElement,
     },
 });
-
-const STYLE_ID = "vencord-sidebar-media-banner";
 
 function getCropData(): CropData {
     try {
@@ -99,41 +100,105 @@ function getCropData(): CropData {
     }
 }
 
-function getCss() {
-    const { mediaUrl } = settings.store;
-    if (!mediaUrl || !isValidMediaUrl(mediaUrl)) return "";
-
-    const crop = getCropData();
-    const bgWidthPct = (100 / crop.width) * 100;
-    const bgHeightPct = (100 / crop.height) * 100;
-    const posX = crop.width < 100 ? (crop.x / (100 - crop.width)) * 100 : 50;
-    const posY = crop.height < 100 ? (crop.y / (100 - crop.height)) * 100 : 50;
-
-    return `
-        [data-list-id^="private-channels"] > div:first-child::before {
-            content: "";
-            display: block;
-            width: calc(100% - 16px);
-            aspect-ratio: 2 / 1;
-            margin: 8px auto 6px auto;
-            border-radius: 8px;
-            background-image: url("${mediaUrl.trim()}");
-            background-size: ${bgWidthPct}% ${bgHeightPct}%;
-            background-position: ${posX}% ${posY}%;
-            background-repeat: no-repeat;
-            pointer-events: none;
-        }
-    `;
-}
-
-function updateBannerStyle() {
+function updateLayoutShift(bannerHeight: number) {
     let styleEl = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
     if (!styleEl) {
         styleEl = document.createElement("style");
         styleEl.id = STYLE_ID;
         document.head.appendChild(styleEl);
     }
-    styleEl.textContent = getCss();
+
+    const shiftPx = bannerHeight > 0 ? Math.round(bannerHeight + 14) : 0;
+
+    styleEl.textContent = `
+        #${BANNER_ID} {
+            width: min(500px, calc(100% - 16px));
+            aspect-ratio: 500 / 300;
+            max-height: 300px;
+            margin: 8px auto 6px auto;
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+            z-index: 3;
+            flex-shrink: 0;
+            pointer-events: none;
+            display: block;
+        }
+        #${BANNER_ID} img {
+            position: absolute;
+            max-width: none !important;
+            max-height: none !important;
+            pointer-events: none;
+            display: block;
+        }
+        /* Push all virtualized items (Friends, Nitro, Shop, Quests, DMs) down by the banner height */
+        [data-list-id^="private-channels"] [role="list"] {
+            margin-top: ${shiftPx}px !important;
+            margin-bottom: ${shiftPx}px !important;
+        }
+    `;
+}
+
+let resizeObserver: ResizeObserver | null = null;
+
+function syncBannerElement() {
+    const { mediaUrl } = settings.store;
+    const existing = document.getElementById(BANNER_ID) as HTMLDivElement | null;
+
+    if (!mediaUrl || !isValidMediaUrl(mediaUrl)) {
+        existing?.remove();
+        document.getElementById(STYLE_ID)?.remove();
+        return;
+    }
+
+    const scroller = (
+        document.querySelector('[data-list-id^="private-channels"]') ||
+        document.querySelector('nav[aria-label*="Direct Messages" i] [class*="scroller"]') ||
+        document.querySelector('[class*="privateChannels"] [class*="scroller"]')
+    ) as HTMLElement | null;
+
+    if (!scroller) return;
+
+    let banner = existing;
+    if (!banner) {
+        banner = document.createElement("div");
+        banner.id = BANNER_ID;
+        const img = document.createElement("img");
+        banner.appendChild(img);
+
+        resizeObserver?.disconnect();
+        resizeObserver = new ResizeObserver(entries => {
+            for (const entry of entries) {
+                const h = entry.contentRect.height;
+                if (h > 0) updateLayoutShift(h);
+            }
+        });
+        resizeObserver.observe(banner);
+    }
+
+    // Place banner inside the scroller before the virtualized [role="list"]
+    const listContainer = scroller.querySelector('[role="list"]');
+    if (listContainer && listContainer.parentElement) {
+        if (banner.nextElementSibling !== listContainer) {
+            listContainer.parentElement.insertBefore(banner, listContainer);
+        }
+    } else if (scroller.firstElementChild !== banner) {
+        scroller.insertBefore(banner, scroller.firstElementChild);
+    }
+
+    const img = banner.querySelector("img") as HTMLImageElement;
+    if (img.src !== mediaUrl.trim()) {
+        img.src = mediaUrl.trim();
+    }
+
+    const crop = getCropData();
+    img.style.width = `${(100 / crop.width) * 100}%`;
+    img.style.height = `${(100 / crop.height) * 100}%`;
+    img.style.left = `${-(crop.x / crop.width) * 100}%`;
+    img.style.top = `${-(crop.y / crop.height) * 100}%`;
+
+    const currentHeight = banner.getBoundingClientRect().height || 150;
+    updateLayoutShift(currentHeight);
 }
 
 function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any }) {
@@ -144,20 +209,19 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
 
     const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
         const img = e.currentTarget;
-        const w = img.naturalWidth || 400;
-        const h = img.naturalHeight || 200;
+        const w = img.naturalWidth || 500;
+        const h = img.naturalHeight || 300;
         setNaturalSize({ w, h });
 
         const imgAspect = w / h;
-        const targetAspect = 2;
 
         let cropW = 100;
         let cropH = 100;
 
-        if (imgAspect > targetAspect) {
-            cropW = (targetAspect / imgAspect) * 100;
+        if (imgAspect > TARGET_ASPECT) {
+            cropW = (TARGET_ASPECT / imgAspect) * 100;
         } else {
-            cropH = (imgAspect / targetAspect) * 100;
+            cropH = (imgAspect / TARGET_ASPECT) * 100;
         }
 
         setBox({
@@ -206,10 +270,9 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
     const handleZoomChange = (scale: number) => {
         if (!naturalSize) return;
         const imgAspect = naturalSize.w / naturalSize.h;
-        const targetAspect = 2;
 
-        const maxW = imgAspect > targetAspect ? (targetAspect / imgAspect) * 100 : 100;
-        const maxH = imgAspect > targetAspect ? 100 : (imgAspect / targetAspect) * 100;
+        const maxW = imgAspect > TARGET_ASPECT ? (TARGET_ASPECT / imgAspect) * 100 : 100;
+        const maxH = imgAspect > TARGET_ASPECT ? 100 : (imgAspect / TARGET_ASPECT) * 100;
 
         const newW = maxW * scale;
         const newH = maxH * scale;
@@ -224,7 +287,7 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
 
     const handleSave = () => {
         settings.store.cropJson = JSON.stringify(box);
-        updateBannerStyle();
+        syncBannerElement();
         modalProps.onClose();
     };
 
@@ -232,14 +295,14 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
         <ModalRoot {...modalProps}>
             <ModalHeader>
                 <h4 style={{ margin: 0, fontSize: "16px", fontWeight: 600, color: "var(--header-primary, #f2f3f5)", flex: 1 }}>
-                    Crop Media (2:1 Sidebar Aspect Ratio)
+                    Crop Media (500x300 Sidebar Banner)
                 </h4>
                 <ModalCloseButton onClick={modalProps.onClose} />
             </ModalHeader>
 
             <ModalContent style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
                 <span style={{ fontSize: "14px", color: "var(--text-muted, #949ba4)" }}>
-                    Drag the highlighted 2:1 window to frame your GIF or picture.
+                    Drag the highlighted 500x300 window to frame your GIF or picture.
                 </span>
 
                 <div
@@ -316,7 +379,7 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
                     Cancel
                 </button>
                 <button type="button" onClick={handleSave} style={brandBtnStyle}>
-                    Apply 2:1 Crop
+                    Apply 500x300 Crop
                 </button>
             </ModalFooter>
         </ModalRoot>
@@ -327,17 +390,26 @@ function openCropModal(mediaUrl: string) {
     openModal(modalProps => <CropModal mediaUrl={mediaUrl} modalProps={modalProps} />);
 }
 
+let observer: MutationObserver | null = null;
+
 export default definePlugin({
     name: "SidebarGifBanner",
-    description: "Pushes Friends, Nitro, Shop, and Quests down with a 2:1 cropped GIF or picture banner",
+    description: "Pushes Friends, Nitro, Shop, and Quests down with a 500x300 cropped GIF or picture banner",
     authors: [{ name: "Pharphy", id: 1269662489658785895n }],
     settings,
 
     start() {
-        updateBannerStyle();
+        syncBannerElement();
+        observer = new MutationObserver(() => syncBannerElement());
+        observer.observe(document.body, { childList: true, subtree: true });
     },
 
     stop() {
+        observer?.disconnect();
+        observer = null;
+        resizeObserver?.disconnect();
+        resizeObserver = null;
+        document.getElementById(BANNER_ID)?.remove();
         document.getElementById(STYLE_ID)?.remove();
     },
 });

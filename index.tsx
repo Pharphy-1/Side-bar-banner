@@ -13,7 +13,7 @@ interface CropData {
 const DEFAULT_CROP: CropData = { x: 0, y: 0, width: 100, height: 100 };
 const BANNER_ID = "vencord-sidebar-media-banner-box";
 const STYLE_ID = "vencord-sidebar-media-banner-style";
-const TARGET_ASPECT = 500 / 300; // 500x300 (5:3 aspect ratio)
+const TARGET_ASPECT = 500 / 300;
 
 function isValidMediaUrl(url: string): boolean {
     const trimmed = url.trim();
@@ -100,15 +100,13 @@ function getCropData(): CropData {
     }
 }
 
-function updateLayoutShift(bannerHeight: number) {
+function ensureHelperStyle() {
     let styleEl = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
     if (!styleEl) {
         styleEl = document.createElement("style");
         styleEl.id = STYLE_ID;
         document.head.appendChild(styleEl);
     }
-
-    const shiftPx = bannerHeight > 0 ? Math.round(bannerHeight + 14) : 0;
 
     styleEl.textContent = `
         #${BANNER_ID} {
@@ -131,15 +129,11 @@ function updateLayoutShift(bannerHeight: number) {
             pointer-events: none;
             display: block;
         }
-        /* Push all virtualized items (Friends, Nitro, Shop, Quests, DMs) down by the banner height */
         [data-list-id^="private-channels"] [role="list"] {
-            margin-top: ${shiftPx}px !important;
-            margin-bottom: ${shiftPx}px !important;
+            margin-top: 0 !important;
         }
     `;
 }
-
-let resizeObserver: ResizeObserver | null = null;
 
 function syncBannerElement() {
     const { mediaUrl } = settings.store;
@@ -159,24 +153,16 @@ function syncBannerElement() {
 
     if (!scroller) return;
 
+    ensureHelperStyle();
+
     let banner = existing;
     if (!banner) {
         banner = document.createElement("div");
         banner.id = BANNER_ID;
         const img = document.createElement("img");
         banner.appendChild(img);
-
-        resizeObserver?.disconnect();
-        resizeObserver = new ResizeObserver(entries => {
-            for (const entry of entries) {
-                const h = entry.contentRect.height;
-                if (h > 0) updateLayoutShift(h);
-            }
-        });
-        resizeObserver.observe(banner);
     }
 
-    // Place banner inside the scroller before the virtualized [role="list"]
     const listContainer = scroller.querySelector('[role="list"]');
     if (listContainer && listContainer.parentElement) {
         if (banner.nextElementSibling !== listContainer) {
@@ -196,9 +182,6 @@ function syncBannerElement() {
     img.style.height = `${(100 / crop.height) * 100}%`;
     img.style.left = `${-(crop.x / crop.width) * 100}%`;
     img.style.top = `${-(crop.y / crop.height) * 100}%`;
-
-    const currentHeight = banner.getBoundingClientRect().height || 150;
-    updateLayoutShift(currentHeight);
 }
 
 function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any }) {
@@ -407,8 +390,6 @@ export default definePlugin({
     stop() {
         observer?.disconnect();
         observer = null;
-        resizeObserver?.disconnect();
-        resizeObserver = null;
         document.getElementById(BANNER_ID)?.remove();
         document.getElementById(STYLE_ID)?.remove();
     },

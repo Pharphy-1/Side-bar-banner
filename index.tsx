@@ -1,10 +1,9 @@
 import { definePluginSettings } from "@api/Settings";
 import { ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalRoot, openModal } from "@utils/modal";
 import definePlugin, { OptionType } from "@utils/types";
-import { Button, Forms, React, Text } from "@webpack/common";
+import { React } from "@webpack/common";
 
 interface CropData {
-    // Percentages (0 to 100) representing the 2:1 window over the original image/GIF
     x: number;
     y: number;
     width: number;
@@ -17,6 +16,28 @@ function isValidMediaUrl(url: string): boolean {
     const trimmed = url.trim();
     return /^https?:\/\/.+/i.test(trimmed) || /^data:image\/.+/i.test(trimmed);
 }
+
+const brandBtnStyle: React.CSSProperties = {
+    backgroundColor: "var(--brand-500, #5865f2)",
+    color: "#ffffff",
+    border: "none",
+    borderRadius: "4px",
+    padding: "8px 16px",
+    fontSize: "14px",
+    fontWeight: 500,
+    cursor: "pointer",
+};
+
+const linkBtnStyle: React.CSSProperties = {
+    backgroundColor: "transparent",
+    color: "var(--text-normal, #dbdee1)",
+    border: "none",
+    borderRadius: "4px",
+    padding: "8px 16px",
+    fontSize: "14px",
+    fontWeight: 500,
+    cursor: "pointer",
+};
 
 const settings = definePluginSettings({
     mediaUrl: {
@@ -39,17 +60,23 @@ const settings = definePluginSettings({
 
             return (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-                    <Text variant="text-sm/normal" color="text-muted">
+                    <span style={{ fontSize: "14px", color: "var(--text-muted, #949ba4)" }}>
                         {valid ? "Re-open the 2:1 crop window for your current media." : "Paste a valid GIF or picture URL above first."}
-                    </Text>
-                    <Button
-                        size={Button.Sizes.SMALL}
-                        color={Button.Colors.BRAND}
+                    </span>
+                    <button
+                        type="button"
                         disabled={!valid}
                         onClick={() => openCropModal(mediaUrl.trim())}
+                        style={{
+                            ...brandBtnStyle,
+                            padding: "6px 12px",
+                            fontSize: "13px",
+                            opacity: valid ? 1 : 0.5,
+                            cursor: valid ? "pointer" : "not-allowed",
+                        }}
                     >
                         Re-crop Current Media
-                    </Button>
+                    </button>
                 </div>
             );
         },
@@ -77,7 +104,6 @@ function getCss() {
     if (!mediaUrl || !isValidMediaUrl(mediaUrl)) return "";
 
     const crop = getCropData();
-    // Convert crop box percentages into CSS background-size & background-position
     const bgWidthPct = (100 / crop.width) * 100;
     const bgHeightPct = (100 / crop.height) * 100;
     const posX = crop.width < 100 ? (crop.x / (100 - crop.width)) * 100 : 50;
@@ -116,7 +142,6 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
     const [dragging, setDragging] = React.useState<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
     const containerRef = React.useRef<HTMLDivElement>(null);
 
-    // Initialize the largest possible centered 2:1 box once the GIF or picture loads
     const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
         const img = e.currentTarget;
         const w = img.naturalWidth || 400;
@@ -124,16 +149,14 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
         setNaturalSize({ w, h });
 
         const imgAspect = w / h;
-        const targetAspect = 2; // 2:1 ratio
+        const targetAspect = 2;
 
         let cropW = 100;
         let cropH = 100;
 
         if (imgAspect > targetAspect) {
-            // Wider than 2:1 -> constrain width
             cropW = (targetAspect / imgAspect) * 100;
         } else {
-            // Taller than 2:1 -> constrain height
             cropH = (imgAspect / targetAspect) * 100;
         }
 
@@ -180,7 +203,6 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
         };
     }, [dragging, box.width, box.height]);
 
-    // Zoom slider scales the 2:1 crop box from 25% up to its max 2:1 fit
     const handleZoomChange = (scale: number) => {
         if (!naturalSize) return;
         const imgAspect = naturalSize.w / naturalSize.h;
@@ -209,16 +231,16 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
     return (
         <ModalRoot {...modalProps}>
             <ModalHeader>
-                <Forms.FormTitle tag="h4" style={{ margin: 0 }}>
+                <h4 style={{ margin: 0, fontSize: "16px", fontWeight: 600, color: "var(--header-primary, #f2f3f5)", flex: 1 }}>
                     Crop Media (2:1 Sidebar Aspect Ratio)
-                </Forms.FormTitle>
+                </h4>
                 <ModalCloseButton onClick={modalProps.onClose} />
             </ModalHeader>
 
             <ModalContent style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
-                <Text variant="text-sm/normal" color="text-muted">
+                <span style={{ fontSize: "14px", color: "var(--text-muted, #949ba4)" }}>
                     Drag the highlighted 2:1 window to frame your GIF or picture.
-                </Text>
+                </span>
 
                 <div
                     ref={containerRef}
@@ -243,7 +265,6 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
                         }}
                     />
 
-                    {/* Bright 2:1 Cropped Window Overlay */}
                     <div
                         onMouseDown={handleMouseDown}
                         style={{
@@ -274,11 +295,10 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
                     </div>
                 </div>
 
-                {/* Zoom / Crop Size Control */}
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <Text variant="text-xs/semibold" style={{ minWidth: "70px" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--header-secondary, #b5bac1)", minWidth: "70px" }}>
                         Crop Zoom:
-                    </Text>
+                    </span>
                     <input
                         type="range"
                         min={0.25}
@@ -291,13 +311,13 @@ function CropModal({ mediaUrl, modalProps }: { mediaUrl: string; modalProps: any
                 </div>
             </ModalContent>
 
-            <ModalFooter>
-                <Button onClick={handleSave} color={Button.Colors.BRAND}>
-                    Apply 2:1 Crop
-                </Button>
-                <Button onClick={modalProps.onClose} look={Button.Looks.LINK} color={Button.Colors.PRIMARY}>
+            <ModalFooter style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                <button type="button" onClick={modalProps.onClose} style={linkBtnStyle}>
                     Cancel
-                </Button>
+                </button>
+                <button type="button" onClick={handleSave} style={brandBtnStyle}>
+                    Apply 2:1 Crop
+                </button>
             </ModalFooter>
         </ModalRoot>
     );

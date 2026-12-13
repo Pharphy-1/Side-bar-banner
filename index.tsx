@@ -109,11 +109,14 @@ function ensureHelperStyle() {
     }
 
     styleEl.textContent = `
+        [data-list-id^="private-channels"] {
+            padding-top: 0 !important;
+        }
         #${BANNER_ID} {
             width: min(500px, calc(100% - 16px));
             aspect-ratio: 500 / 300;
             max-height: 300px;
-            margin: 8px auto 6px auto;
+            margin: 8px auto 4px auto !important;
             border-radius: 8px;
             overflow: hidden;
             position: relative;
@@ -129,8 +132,12 @@ function ensureHelperStyle() {
             pointer-events: none;
             display: block;
         }
+        /* Remove extra top gap above Friends so it sits directly beneath the banner */
+        [data-list-id^="private-channels"] > div:first-child,
         [data-list-id^="private-channels"] [role="list"] {
             margin-top: 0 !important;
+            padding-top: 0 !important;
+            top: 0 !important;
         }
     `;
 }
@@ -167,6 +174,12 @@ function syncBannerElement() {
     if (listContainer && listContainer.parentElement) {
         if (banner.nextElementSibling !== listContainer) {
             listContainer.parentElement.insertBefore(banner, listContainer);
+        }
+        // Reset any inline top spacing on the first item (Friends) if virtualized
+        const firstRow = listContainer.firstElementChild as HTMLElement | null;
+        if (firstRow && firstRow.style.top && parseFloat(firstRow.style.top) > 16) {
+            const offset = parseFloat(firstRow.style.top) - 8;
+            listContainer.style.marginTop = `-${offset}px`;
         }
     } else if (scroller.firstElementChild !== banner) {
         scroller.insertBefore(banner, scroller.firstElementChild);

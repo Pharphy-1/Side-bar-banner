@@ -6,4 +6,4 @@ Upon adding the gif/picture link. A small window appears on top of your private 
 # Important!
 This is a public plugin made for free use. I do not plan to upload any of my plugins to better discord or any other clients.
 
-(I mainly use vencord so here are vencord instructions [Assuming you already know how to import plugins]). Make sure to make a tsx file inside of you userplugins folder named "SideBarGifBanner" and put the index.tsx file inside of it. Fully close discord. Open the terminal inside of the vencord folder. Run pnpm build and once it finished run pnpm inject and you're good to go!
+(I mainly use vencord so here are vencord instructions [Assuming you already know how to import plugins]). Make sure to make a tsx file inside of you userplugins folder named "SideBarGifBanner" and put the index.tsx file inside of it. Fully close discord. Open the terminal inside of the vencord folder. Run pnpm build and once it finishesrun pnpm inject and you're good to go!

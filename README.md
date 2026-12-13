@@ -1,5 +1,6 @@
 # Side-bar-banner
 Upon adding the gif/picture link. A small window appears on top of your private channels. Pushing them down and making room for the window to display your choice of Media!
+
 <img width="386" height="438" alt="image" src="https://github.com/user-attachments/assets/ab95e549-93bc-4740-9452-4ae96d503fbe" />
 
 # Important!
